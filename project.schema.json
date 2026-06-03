@@ -1,0 +1,46 @@
+{
+  "project": "AI Life Arena",
+  "version": "0.1.0",
+  "output_type": "deep_research_life_career_forecast_report",
+  "fields": {
+    "primary_profile": "string",
+    "readiness_score": "number",
+    "dimensions": {
+      "clarity": "number",
+      "ai_leverage": "number",
+      "market_signal": "number",
+      "execution_energy": "number"
+    },
+    "role_lane": "string",
+    "market_evidence_summary": "string",
+    "earning_potential": {
+      "conservative_range": "string",
+      "base_range": "string",
+      "upside_range": "string",
+      "currency": "string",
+      "time_horizon": "string",
+      "confidence_score": "number"
+    },
+    "assumptions": [
+      "string"
+    ],
+    "risks": [
+      "string"
+    ],
+    "recommended_route": [
+      "string"
+    ],
+    "seven_day_quest": [
+      "string"
+    ],
+    "tool_stack": [
+      "string"
+    ],
+    "evidence_to_collect": [
+      "string"
+    ],
+    "miromind_research_tasks": [
+      "string"
+    ]
+  }
+}
