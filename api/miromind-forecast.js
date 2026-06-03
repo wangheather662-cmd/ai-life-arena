@@ -1,7 +1,7 @@
 // Vercel-compatible MiroMind DeepResearch endpoint for AI Life Arena.
 // Keep MIROMIND_API_KEY on the server. Never expose it in browser JavaScript.
 
-const MIROMIND_API_URL = "https://api.miromind.ai/v1/chat/completions";
+const MIROMIND_RESPONSES_URL = "https://api.miromind.ai/v1/responses";
 const DEFAULT_MODEL = "mirothinker-1-7-deepresearch";
 
 function normalizeBody(body) {
@@ -14,6 +14,25 @@ function normalizeBody(body) {
     }
   }
   return body;
+}
+
+function extractResponseText(data) {
+  if (!data) return "";
+  if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text;
+  if (Array.isArray(data.output)) {
+    const chunks = [];
+    for (const item of data.output) {
+      if (typeof item.content === "string") chunks.push(item.content);
+      if (Array.isArray(item.content)) {
+        for (const part of item.content) {
+          if (typeof part.text === "string") chunks.push(part.text);
+          if (typeof part.content === "string") chunks.push(part.content);
+        }
+      }
+    }
+    if (chunks.length) return chunks.join("\n\n");
+  }
+  return "";
 }
 
 export default async function handler(request, response) {
@@ -41,7 +60,7 @@ export default async function handler(request, response) {
   ].join("\n");
 
   try {
-    const miroResponse = await fetch(MIROMIND_API_URL, {
+    const miroResponse = await fetch(MIROMIND_RESPONSES_URL, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${apiKey}`,
@@ -49,18 +68,12 @@ export default async function handler(request, response) {
       },
       body: JSON.stringify({
         model,
-        messages: [
-          {
-            role: "system",
-            content: "You are a careful career market researcher. Cite assumptions, separate evidence from inference, and avoid guaranteed income claims."
-          },
-          {
-            role: "user",
-            content: prompt
-          }
-        ],
-        temperature: 0.2,
-        stream: false
+        input: [
+          "System: You are a careful career market researcher. Cite assumptions, separate evidence from inference, and avoid guaranteed income claims.",
+          "",
+          prompt
+        ].join("\n"),
+        background: true
       })
     });
 
@@ -75,8 +88,7 @@ export default async function handler(request, response) {
     }
 
     const data = await miroResponse.json();
-    const content = data.choices?.[0]?.message?.content || "";
-    response.status(200).json({ ok: true, model, content, raw: data });
+    response.status(200).json({ ok: true, id: data.id, status: data.status || "queued", model, raw: data });
   } catch (error) {
     response.status(500).json({ error: error.message });
   }

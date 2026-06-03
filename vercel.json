@@ -5,6 +5,9 @@
   "functions": {
     "api/miromind-forecast.js": {
       "maxDuration": 60
+    },
+    "api/miromind-result.js": {
+      "maxDuration": 30
     }
   }
 }

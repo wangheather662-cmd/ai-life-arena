@@ -46,10 +46,15 @@ After deployment, the Forecast tab's `Run Live MiroMind Research` button posts t
 
 `/api/miromind-forecast`
 
+That endpoint creates a MiroMind background research job and returns quickly. The browser then polls:
+
+`/api/miromind-result?id=RESPONSE_ID`
+
 The repo includes `vercel.json` to run the API function from Vercel `iad1` by default. If MiroMind still returns `region_not_supported`, the restriction is likely tied to the account or MiroMind service availability, not this code.
 
 ## Troubleshooting
 
+- `Vercel Runtime Timeout`: use the current async Responses API version. DeepResearch can take longer than 60 seconds, so synchronous Chat Completions may time out.
 - `region_not_supported`: the backend reached MiroMind, but the current network/account region is not supported by the service. Use a supported deployment region/account or contact MiroMind for access. The product still shows the built-in forecast fallback.
 - `Missing MIROMIND_API_KEY`: set the server-side environment variable before running the live API mode.
 - API keys must never be committed to the repo or pasted into browser JavaScript.
@@ -70,5 +75,6 @@ The repo includes `vercel.json` to run the API function from Vercel `iad1` by de
 - `project.schema.json` - sample structured output schema for a future AI workflow
 - `local-server.mjs` - local live API test server
 - `start-live-demo.ps1` - Windows PowerShell launcher that asks for the API key securely
-- `api/miromind-forecast.js` - Vercel serverless route for live MiroMind API calls
+- `api/miromind-forecast.js` - Vercel route that creates a MiroMind background research job
+- `api/miromind-result.js` - Vercel route that polls the background research result
 - `serverless/miromind-forecast.example.js` - portable backend adapter reference

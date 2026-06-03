@@ -1339,43 +1339,90 @@
       };
     }
 
+    function sleep(ms) {
+      return new Promise(function(resolve) {
+        setTimeout(resolve, ms);
+      });
+    }
+
+    function normalizeLiveError(data) {
+      const rawError = typeof data.error === "string" ? data.error : JSON.stringify(data);
+      let parsedError = data;
+      try {
+        parsedError = typeof data.error === "string" ? JSON.parse(data.error) : data;
+      } catch {}
+      return { rawError: rawError, parsedError: parsedError };
+    }
+
+    function isRegionBlocked(errorInfo) {
+      return errorInfo.parsedError.error === "region_not_supported" || errorInfo.rawError.includes("region_not_supported");
+    }
+
     async function runLiveMiroMindResearch(primary, button, status, output) {
       if (window.location.protocol === "file:") {
         status.textContent = "Live MiroMind API requires a deployed backend. Deploy this repo to Vercel and set MIROMIND_API_KEY to enable real DeepResearch calls.";
         output.style.display = "block";
-        output.textContent = "Local file mode is using the built-in forecast demo. The production request will POST the assessment payload to /api/miromind-forecast.";
+        output.textContent = "Local file mode is using the built-in forecast demo. The production request will POST the assessment payload to /api/miromind-forecast and then poll /api/miromind-result.";
         return;
       }
 
       button.disabled = true;
-      button.textContent = "Researching...";
-      status.textContent = "Sending assessment context to the server-side MiroMind DeepResearch endpoint.";
+      button.textContent = "Starting research...";
+      status.textContent = "Creating a MiroMind DeepResearch background job.";
       output.style.display = "block";
-      output.textContent = "Waiting for MiroMind DeepResearch...";
+      output.textContent = "Submitting assessment payload...";
 
       try {
-        const response = await fetch("/api/miromind-forecast", {
+        const createResponse = await fetch("/api/miromind-forecast", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(buildResearchPayload(primary))
         });
-        const data = await response.json();
-        if (!response.ok) {
-          const rawError = typeof data.error === "string" ? data.error : JSON.stringify(data);
-          let parsedError = data;
-          try {
-            parsedError = typeof data.error === "string" ? JSON.parse(data.error) : data;
-          } catch {}
-          if (parsedError.error === "region_not_supported" || rawError.includes("region_not_supported")) {
+        const createData = await createResponse.json();
+        if (!createResponse.ok) {
+          const errorInfo = normalizeLiveError(createData);
+          if (isRegionBlocked(errorInfo)) {
             status.textContent = "MiroMind API was reached, but the current region is not supported.";
             output.textContent = "Live DeepResearch is blocked by MiroMind regional availability. The static forecast above remains the product fallback. For live judging, deploy the backend in a supported region or contact MiroMind to enable access for this account/region.";
             return;
           }
-          throw new Error(parsedError.message || rawError || "MiroMind API request failed.");
+          throw new Error(errorInfo.parsedError.message || errorInfo.rawError || "MiroMind API request failed.");
         }
-        const content = data.content || (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || JSON.stringify(data, null, 2);
-        status.textContent = "Live MiroMind DeepResearch response received.";
-        output.textContent = content;
+
+        const jobId = createData.id;
+        if (!jobId) {
+          throw new Error("MiroMind did not return a background job id.");
+        }
+
+        button.textContent = "Polling research...";
+        status.textContent = "MiroMind DeepResearch job created. Polling until the report is ready.";
+        output.textContent = "Research job id: " + jobId + "\nStatus: " + (createData.status || "queued");
+
+        for (let attempt = 1; attempt <= 36; attempt += 1) {
+          await sleep(5000);
+          const resultResponse = await fetch("/api/miromind-result?id=" + encodeURIComponent(jobId));
+          const resultData = await resultResponse.json();
+          if (!resultResponse.ok) {
+            const errorInfo = normalizeLiveError(resultData);
+            if (isRegionBlocked(errorInfo)) {
+              status.textContent = "MiroMind API was reached, but the current region is not supported.";
+              output.textContent = "Live DeepResearch is blocked by MiroMind regional availability. The static forecast above remains the product fallback.";
+              return;
+            }
+            throw new Error(errorInfo.parsedError.message || errorInfo.rawError || "MiroMind result polling failed.");
+          }
+          output.textContent = "Research job id: " + jobId + "\nStatus: " + (resultData.status || "unknown") + "\nPoll: " + attempt + "/36";
+          if (resultData.status === "completed" || resultData.content) {
+            status.textContent = "Live MiroMind DeepResearch response received.";
+            output.textContent = resultData.content || JSON.stringify(resultData.raw || resultData, null, 2);
+            return;
+          }
+          if (resultData.status === "failed" || resultData.status === "cancelled") {
+            throw new Error("MiroMind research job ended with status: " + resultData.status);
+          }
+        }
+        status.textContent = "MiroMind research is still running.";
+        output.textContent += "\nThe job is taking longer than expected. Try again in a moment or check Vercel logs.";
       } catch (error) {
         status.textContent = "Live API request failed. Check deployment logs and MIROMIND_API_KEY.";
         output.textContent = error.message;
